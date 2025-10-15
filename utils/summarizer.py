@@ -1,51 +1,18 @@
-from typing import Dict, Optional
+from typing import Dict
 import json
-
-try:
-    from groq import Groq
-    GROQ_AVAILABLE = True
-except ImportError:
-    GROQ_AVAILABLE = False
-
-try:
-    from openai import OpenAI
-    OPENAI_AVAILABLE = True
-except ImportError:
-    OPENAI_AVAILABLE = False
-
-try:
-    from transformers import pipeline
-    HF_AVAILABLE = True
-except ImportError:
-    HF_AVAILABLE = False
+from groq import Groq
 
 
 class MeetingSummarizer:
-    """Generate meeting summaries using free LLM options"""
+    """Generate meeting summaries using Groq API"""
     
-    def __init__(self, groq_key: str = None, openai_key: str = None, use_hf: bool = False):
-        self.client = None
-        self.model = None
-        self.provider = None
+    def __init__(self, api_key: str):
+        if not api_key:
+            raise ValueError("Groq API key is required")
         
-        # Priority: Groq (free & fast) > OpenAI > Hugging Face
-        if groq_key and GROQ_AVAILABLE:
-            self.client = Groq(api_key=groq_key)
-            self.model = "llama-3.3-70b-versatile"  # Updated free model
-            self.provider = "groq"
-            print("Using Groq API (FREE)")
-        elif openai_key and OPENAI_AVAILABLE:
-            self.client = OpenAI(api_key=openai_key)
-            self.model = "gpt-4o-mini"
-            self.provider = "openai"
-            print("Using OpenAI API")
-        elif use_hf and HF_AVAILABLE:
-            print("Loading Hugging Face model (this may take a moment)...")
-            self.model = pipeline("summarization", model="facebook/bart-large-cnn")
-            self.provider = "huggingface"
-            print("Using Hugging Face (FREE)")
-        else:
-            raise ValueError("No valid API configuration. Please set GROQ_API_KEY, OPENAI_API_KEY, or USE_HUGGINGFACE=true")
+        self.client = Groq(api_key=api_key)
+        self.model = "llama-3.3-70b-versatile"
+        print("Using Groq API for summarization")
     
     def summarize_meeting(self, transcript: str) -> Dict[str, str]:
         """
@@ -58,17 +25,6 @@ class MeetingSummarizer:
             Dictionary containing summary, decisions, action items, and discussion points
         """
         try:
-            if self.provider == "huggingface":
-                return self._summarize_with_hf(transcript)
-            else:
-                return self._summarize_with_api(transcript)
-            
-        except Exception as e:
-            print(f"Summarization error: {str(e)}")
-            raise Exception(f"Failed to generate summary: {str(e)}")
-    
-    def _summarize_with_api(self, transcript: str) -> Dict[str, str]:
-        """Summarize using Groq or OpenAI API"""
         prompt = self._create_summary_prompt(transcript)
         
         messages = [
@@ -109,26 +65,6 @@ class MeetingSummarizer:
             'key_decisions': result.get('key_decisions', 'No key decisions identified'),
             'action_items': result.get('action_items', 'No action items identified'),
             'discussion_points': result.get('discussion_points', 'No discussion points identified')
-        }
-    
-    def _summarize_with_hf(self, transcript: str) -> Dict[str, str]:
-        """Summarize using Hugging Face model"""
-        # Chunk transcript if too long
-        max_length = 1024
-        chunks = [transcript[i:i+max_length] for i in range(0, len(transcript), max_length)]
-        
-        summaries = []
-        for chunk in chunks[:3]:  # Process first 3 chunks to avoid timeout
-            result = self.model(chunk, max_length=150, min_length=30, do_sample=False)
-            summaries.append(result[0]['summary_text'])
-        
-        combined_summary = ' '.join(summaries)
-        
-        return {
-            'summary': combined_summary,
-            'key_decisions': 'Please review the summary above for key decisions.',
-            'action_items': 'Please review the summary above for action items.',
-            'discussion_points': 'Please review the summary above for discussion points.'
         }
     
     def _parse_text_response(self, text: str) -> Dict[str, str]:
@@ -189,45 +125,4 @@ IMPORTANT:
 - Use bullet points (start with '-') for lists
 """
     
-    def extract_action_items_only(self, transcript: str) -> str:
-        """
-        Extract only action items from transcript (quick analysis)
-        
-        Args:
-            transcript: Meeting transcript text
-            
-        Returns:
-            Formatted action items
-        """
-        try:
-            prompt = f"""Extract all action items and tasks from this meeting transcript.
-            
-TRANSCRIPT:
-{transcript}
 
-List each action item in this format:
-- [Task description] (Owner: [Name if mentioned], Due: [Date if mentioned])
-
-If no action items are found, respond with "No action items identified."
-"""
-            
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are an expert at extracting actionable tasks from meeting transcripts."
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ],
-                temperature=0.2
-            )
-            
-            return response.choices[0].message.content
-            
-        except Exception as e:
-            print(f"Action item extraction error: {str(e)}")
-            return "Failed to extract action items"

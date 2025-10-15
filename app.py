@@ -15,20 +15,8 @@ Config.init_app()
 
 # Initialize components
 db_manager = DatabaseManager(app.config['DATABASE_PATH'])
-
-# Initialize transcriber
-transcriber = AudioTranscriber(
-    use_local=app.config['USE_LOCAL_WHISPER'],
-    model_size=app.config['WHISPER_MODEL'],
-    api_key=app.config.get('OPENAI_API_KEY')
-)
-
-# Initialize summarizer
-summarizer = MeetingSummarizer(
-    groq_key=app.config.get('GROQ_API_KEY'),
-    openai_key=app.config.get('OPENAI_API_KEY'),
-    use_hf=app.config.get('USE_HUGGINGFACE', False)
-)
+transcriber = AudioTranscriber(model_size=app.config['WHISPER_MODEL'])
+summarizer = MeetingSummarizer(api_key=app.config['GROQ_API_KEY'])
 
 
 def allowed_file(filename):
